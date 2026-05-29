@@ -1,0 +1,103 @@
+{
+  "project_name": "Newme Caps E-commerce",
+  "theme": "dark",
+  "archetype": "Hybrid: Luxury (5) + Electric/Neon (7) tailored for Hypebeast Streetwear",
+  "emotional_tone": "Exclusive, premium, edgy, hype-driven, high-energy",
+  "colors": {
+    "dark_mode": {
+      "background": "#0b0b0b",
+      "surface": "#1a1a1a",
+      "surface_hover": "#262626",
+      "primary_accent": "#39FF14",
+      "secondary_accent": "#ffffff",
+      "text_primary": "#ffffff",
+      "text_secondary": "#a1a1aa",
+      "border": "#333333",
+      "error": "#ef4444",
+      "success": "#39FF14"
+    },
+    "light_mode": {
+      "background": "#f4f4f5",
+      "surface": "#ffffff",
+      "surface_hover": "#f9fafb",
+      "primary_accent": "#000000",
+      "secondary_accent": "#39FF14",
+      "text_primary": "#09090b",
+      "text_secondary": "#52525b",
+      "border": "#e4e4e7",
+      "error": "#ef4444",
+      "success": "#10b981"
+    }
+  },
+  "typography": {
+    "heading_font": "Archivo Black, sans-serif",
+    "body_font": "Inter, sans-serif",
+    "rules": {
+      "h1": "text-5xl sm:text-6xl+ uppercase tracking-tighter leading-none font-black",
+      "h2": "text-3xl sm:text-4xl uppercase tracking-tight leading-tight font-black",
+      "h3": "text-xl sm:text-2xl uppercase tracking-tight font-black",
+      "body": "text-base text-text-secondary leading-relaxed font-normal",
+      "labels": "text-xs uppercase tracking-[0.2em] font-bold text-text-secondary"
+    },
+    "instructions": "Never center text by default. Use heavy contrast in weights. Headlines must feel structural and imposing."
+  },
+  "layout_and_spacing": {
+    "philosophy": "Generous spacing. The 'Tetris' Grid for marketing/catalog sections. Use p-8 to p-16 for containers. Mobile-first responsive.",
+    "containers": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8",
+    "product_grid": "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8",
+    "borders": "Use 1px borders with border-border for cards. Do not use heavy box-shadows in dark mode; use crisp borders instead."
+  },
+  "components_and_interactions": {
+    "buttons": "Square or very slightly rounded (rounded-sm). Dark mode primary: bg-[#39FF14] text-black hover:bg-white transition-colors duration-300. Secondary: bg-transparent border border-white text-white hover:bg-white hover:text-black.",
+    "product_cards": "Flat #1a1a1a background. On hover: trigger a subtle image scale (scale-105) or cross-fade to a secondary product angle. Ensure text details below the image remain left-aligned.",
+    "animations": {
+      "scroll_reveal": "framer-motion for smooth slide-up and fade-in when entering viewport (initial={{ opacity: 0, y: 30 }}, whileInView={{ opacity: 1, y: 0 }}).",
+      "cart_drawer": "Slide-out from the right. Full height. Must contain a free-shipping progress bar at the top.",
+      "page_transitions": "Subtle fade between views."
+    },
+    "header": "Sticky nav (z-50) with glassmorphism (backdrop-blur-xl bg-[#0b0b0b]/80) or solid #0b0b0b with a hard 1px bottom border. Must contain Currency Selector (MXN/USD) and Theme Toggle.",
+    "checkout": "Single-page checkout pattern. Step-by-step accordion or smooth horizontal slide transitions.",
+    "tracking_page": "Vertical animated stepper tracking line. High contrast active states."
+  },
+  "media": {
+    "image_urls": {
+      "hero_background": {
+        "url": "https://static.prod-images.emergentagent.com/jobs/a6520e78-1ebe-461d-9c39-c46b041cc8df/images/c7b29d2b3a0f6654375ead71c7358d79394115d8bb4d6bb8f95c2ea74d37241c.png",
+        "description": "Cinematic dark cap floating with neon green rim lighting. Use as the main home hero image. Requires a subtle gradient overlay to ensure H1 readability."
+      },
+      "texture_background": {
+        "url": "https://static.prod-images.emergentagent.com/jobs/a6520e78-1ebe-461d-9c39-c46b041cc8df/images/b968b077e44ca37d8f96f0757a11a6d9211f42d30b4bc6ad468c90d9266d70b7.png",
+        "description": "Abstract dark obsidian texture. Use for full-width promotional banners or footer backgrounds."
+      },
+      "fabric_detail": {
+        "url": "https://static.prod-images.emergentagent.com/jobs/a6520e78-1ebe-461d-9c39-c46b041cc8df/images/a39b6f3b64fd95e7d01bc80c9bd2e10b1d6e97a9e3b8ccec3a579fe8328d84fc.png",
+        "description": "Close up of heavy cap stitching. Use for the 'Quality/About' section."
+      },
+      "lifestyle_model_1": {
+        "url": "https://images.pexels.com/photos/18097719/pexels-photo-18097719.jpeg",
+        "description": "Moody street portrait of a man in urban backdrop. Use for 'Best Sellers' banner or category header."
+      },
+      "lifestyle_model_2": {
+        "url": "https://images.unsplash.com/photo-1777447458522-79367cd8e5d3",
+        "description": "Man wearing a white cap in a dark setting. Use for 'New Arrivals' or 'Summer Collection' banner."
+      },
+      "product_cap_1": {
+        "url": "https://images.pexels.com/photos/36048309/pexels-photo-36048309.jpeg",
+        "description": "Alternative cap portrait. Use as a placeholder for a specific product item in the catalog."
+      },
+      "hype_banner": {
+        "url": "https://images.unsplash.com/photo-1569008535617-1f4e5e683f20",
+        "description": "Streetwear store vibe. Use for 'Visit our physical store' or 'About Newme' section."
+      }
+    },
+    "treatment": "Never overlay text directly on high-contrast images without a dark gradient wash. Ensure max-h-[80vh] on mobile for hero images so they don't break the fold completely."
+  },
+  "testing_attributes": "All interactive elements (buttons, inputs, toggles, cart triggers, currency selectors) MUST have a data-testid attribute in kebab-case (e.g., data-testid='add-to-cart-button', data-testid='theme-toggle').",
+  "libraries_to_use": [
+    "tailwindcss",
+    "framer-motion",
+    "lucide-react",
+    "shadcn/ui (customized heavily for flat/dark mode)",
+    "zustand (for global state like cart and currency)"
+  ]
+}
