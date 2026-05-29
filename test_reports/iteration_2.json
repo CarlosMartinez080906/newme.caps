@@ -1,0 +1,39 @@
+{
+  "summary": "Iteration 2 backend testing for Newme Caps. 38/38 pytest tests pass. Verified MOCK fallback behavior for all 4 third-party integrations (Resend, Twilio WhatsApp, Skydropx, Mercado Pago) when their respective env vars are empty (current case). Confirmed the public API contract is fully backward compatible with iteration 1, and the new `mocked` field is correctly populated in /api/checkout response. Notifications are persisted to the 'notifications' collection, stock decrements on simulate-payment, send_admin_email/whatsapp return {'status':'mocked'} without throwing, and admin endpoints still enforce 401/403.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "services/payments.create_preference", "issue": "When MP returns no init_point, function still degrades gracefully but returns init_point starting with 'ERR-' — not currently distinguished from 'MOCK-' in response. Consider exposing an 'error' field at API layer for observability (currently only logged)."},
+      {"endpoint": "services/shipping.quote_international_skydropx", "issue": "Skydropx response parser picks 'cheapest' using attributes.total_pricing with fallback chain; structure may vary between Skydropx v1/v2 responses — needs validation once real key is added."},
+      {"endpoint": "/api/checkout", "issue": "checkout endpoint calls internal shipping_quote() function (good). Result: paqueteria stored on order matches what customer saw. No issues for MOCK; for real Skydropx flow consider passing rate_id forward to purchase the label."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "services/notifications.py, services/payments.py, services/shipping.py are well-structured (each ~100 lines) with proper MOCK fallback and try/except — good separation of concerns.",
+    "server.py still 617 lines — borderline; same recommendation as iter 1 to split into routers/ as the app grows.",
+    "All sync 3rd-party SDK calls (resend, twilio, mercadopago) are correctly wrapped in asyncio.to_thread — no event loop blocking.",
+    "Skydropx real flow uses httpx.AsyncClient directly (async-native) — good.",
+    "Payment failure path also degrades to mock init_point with prefix 'ERR-' — checkout never crashes on MP outages; recommended to additionally expose mp_result['error'] in /api/checkout response for observability (currently only logged).",
+    "MOCK detection is purely based on env var presence (api_key.strip()) — robust. send_admin_whatsapp also requires ADMIN_WHATSAPP_TO and TWILIO_WHATSAPP_FROM — falls back correctly when any is missing.",
+    "build_order_email_html / build_order_whatsapp_msg are pure functions — good, easy to unit test.",
+    "@app.on_event still used (deprecated in FastAPI ≥0.110); migrate to lifespan when convenient.",
+    "Webhook /api/webhooks/pago still has no HMAC validation (acceptable while MP token is empty; MUST be added before going live with real MP_ACCESS_TOKEN).",
+    "iteration_1 backend tests preserved and all still pass — backward compatibility confirmed."
+  ],
+  "updated_files": [
+    "/app/backend/tests/backend_test.py (added TestIteration2MockFallbacks and TestIteration2Services classes — 7 new tests)"
+  ],
+  "success_rate": {"backend": "100% (38/38)", "frontend": "not tested (skip frontend)"},
+  "test_credentials": "admin@newmecaps.com / admin123 (seeded). Regular users created on-the-fly with TEST_ prefix.",
+  "seed_data_creation": "Seed data auto-inserted by backend startup (6 products). Tests create TEST_ prefixed users/products/orders. Tests rely on initial seed product variants being available.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "All 38 backend tests pass via pytest at /app/backend/tests/backend_test.py. New iteration 2 tests: TestIteration2MockFallbacks (checkout returns mocked=true, USA shipping falls back to mock without SKYDROPX_API_KEY, simulate-payment persists notification and never crashes) and TestIteration2Services (direct invocation of send_admin_email, send_admin_whatsapp, create_preference returning status=mocked). All third-party integrations (Resend, Twilio, Skydropx, Mercado Pago) are currently in MOCK mode (env vars empty). Logs confirm [MOCK EMAIL], [MOCK WHATSAPP], [ADMIN NOTIFY] email=mocked whatsapp=mocked. Stock decrement, order persistence and admin auth (401/403) still working. No regressions vs iteration_1.",
+  "rca of the issue": "N/A — no failures."
+}

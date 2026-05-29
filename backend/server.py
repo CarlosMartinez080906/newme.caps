@@ -23,6 +23,10 @@ from datetime import datetime, timezone, timedelta
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
+from services.notifications import send_admin_email, send_admin_whatsapp, build_order_email_html, build_order_whatsapp_msg
+from services import shipping as shipping_svc
+from services import payments as payments_svc
+
 MONGO_URL = os.environ['MONGO_URL']
 DB_NAME = os.environ['DB_NAME']
 JWT_SECRET = os.environ['JWT_SECRET']
@@ -309,42 +313,14 @@ async def delete_product(product_id: str, admin: dict = Depends(get_admin_user))
 # ============ ROUTES: SHIPPING (MOCKED) ============
 @api_router.post("/shipping/quote")
 async def shipping_quote(data: ShippingQuoteRequest):
-    """MOCKED: Cotización de envío.
-    - Mexico: simula Mercado Envíos
-    - USA: simula Envia.com/Skydropx (DHL/FedEx/UPS)
-    Free shipping over threshold.
+    """Cotización de envío.
+    - Mexico: MOCKED Mercado Envíos (constante)
+    - USA: Skydropx real si SKYDROPX_API_KEY está configurada; sino, MOCK DHL/FedEx/UPS.
     """
-    free_threshold_mxn = float(os.environ.get('FREE_SHIPPING_THRESHOLD_MXN', '999'))
-    free_threshold_usd = float(os.environ.get('FREE_SHIPPING_THRESHOLD_USD', '60'))
-
-    if data.pais == 'Mexico':
-        tipo_logistica = 'mercado_envios'
-        paqueteria = 'Mercado Envíos'
-        # Base cost MXN
-        base_cost = 149.0 if data.moneda == 'MXN' else 8.50
-        threshold = free_threshold_mxn if data.moneda == 'MXN' else free_threshold_usd
-        if data.subtotal >= threshold:
-            base_cost = 0.0
-        eta_dias = "3-5 días hábiles"
-    else:  # USA
-        tipo_logistica = 'internacional'
-        # Simulate carrier selection
-        carriers = ['DHL', 'FedEx', 'UPS']
-        paqueteria = random.choice(carriers)
-        # Base cost USD
-        base_cost = 24.99 if data.moneda == 'USD' else 449.0
-        threshold = free_threshold_usd if data.moneda == 'USD' else free_threshold_mxn
-        if data.subtotal >= threshold * 2:  # higher bar for intl
-            base_cost = base_cost * 0.5  # 50% off but not free
-        eta_dias = "7-12 días hábiles"
-
-    return {
-        "tipo_logistica": tipo_logistica,
-        "paqueteria": paqueteria,
-        "costo_envio": round(base_cost, 2),
-        "moneda": data.moneda,
-        "eta_dias": eta_dias,
-    }
+    return await shipping_svc.quote(
+        pais=data.pais, moneda=data.moneda,
+        codigo_postal=data.codigo_postal, subtotal=data.subtotal,
+    )
 
 
 # ============ ROUTES: CHECKOUT ============
@@ -414,18 +390,27 @@ async def checkout(data: CheckoutRequest):
     }
     await db.orders.insert_one(orden_doc)
 
-    # MOCKED Mercado Pago init_point
-    init_point = f"https://www.mercadopago.com.mx/checkout/v1/redirect?preference-id=MOCK-{reference}"
+    # Create Mercado Pago Preference (real if MP_ACCESS_TOKEN set, MOCK otherwise)
+    backend_base = os.environ.get("BACKEND_BASE_URL", "http://localhost:8001").rstrip("/")
+    frontend_base = os.environ.get("FRONTEND_BASE_URL", "").rstrip("/")
+    mp_result = await payments_svc.create_preference(orden_doc, backend_base, frontend_base)
+    # Persist real preference id if available
+    if mp_result.get("preference_id"):
+        await db.orders.update_one(
+            {"id": orden_doc["id"]},
+            {"$set": {"id_transaccion_pasarela": mp_result["preference_id"]}},
+        )
 
     return {
         "reference_number": reference,
-        "init_point": init_point,
+        "init_point": mp_result["init_point"],
         "total": orden_doc["total"],
         "moneda": data.moneda,
         "costo_envio": quote["costo_envio"],
         "paqueteria": quote["paqueteria"],
         "eta_dias": quote["eta_dias"],
-        "preference_id": orden_doc["id_transaccion_pasarela"],
+        "preference_id": mp_result.get("preference_id"),
+        "mocked": mp_result.get("mocked", False),
     }
 
 
@@ -453,16 +438,26 @@ async def webhook_pago(payload: dict):
                 {"id": item["producto_id"], "variantes.id": item["variante_id"]},
                 {"$inc": {"variantes.$.stock": -item["cantidad"]}},
             )
-        # MOCKED Admin notification
-        logger.info(f"[MOCKED NOTIFICATION] Nueva venta: {reference} - {orden['total']} {orden['moneda']} - {orden['pais']}")
+        msg_short = f"Nueva venta de {orden['nombre_cliente']} ({orden['pais']}) por {orden['total']} {orden['moneda']}"
+        logger.info(f"[NOTIFICATION] {msg_short}")
         await db.notifications.insert_one({
             "id": str(uuid.uuid4()),
             "reference_number": reference,
             "type": "new_order",
-            "message": f"Nueva venta de {orden['nombre_cliente']} ({orden['pais']}) por {orden['total']} {orden['moneda']}",
+            "message": msg_short,
             "created_at": datetime.now(timezone.utc).isoformat(),
             "read": False,
         })
+        # Fire admin notifications (real if keys set, mock log otherwise) — non-blocking
+        try:
+            email_res = await send_admin_email(
+                subject=f"🟢 Nueva venta · {reference} · {orden['total']} {orden['moneda']}",
+                html=build_order_email_html(orden),
+            )
+            wa_res = await send_admin_whatsapp(message=build_order_whatsapp_msg(orden))
+            logger.info(f"[ADMIN NOTIFY] email={email_res.get('status')} whatsapp={wa_res.get('status')}")
+        except Exception as e:
+            logger.error(f"[ADMIN NOTIFY ERROR] {e}")
     return {"ok": True, "status": payment_status}
 
 

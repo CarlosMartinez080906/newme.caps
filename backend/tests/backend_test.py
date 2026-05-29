@@ -338,3 +338,140 @@ class TestAdmin:
             "slug": f"bad-{uuid.uuid4().hex[:6]}", "is_best_seller": False, "variantes": []
         })
         assert r.status_code == 403
+
+
+# --------- Iteration 2: MOCK fallback for Resend / Twilio / Skydropx / Mercado Pago ---------
+class TestIteration2MockFallbacks:
+    """Verify the system gracefully falls back to MOCK when third-party credentials are absent."""
+
+    def test_checkout_returns_mocked_true_when_no_mp_token(self, client):
+        # Need a fresh order with valid stock
+        prod = client.get(f"{API}/products").json()[0]
+        var = prod["variantes"][0]
+        body = {
+            "nombre_cliente": "TEST IT2",
+            "correo": f"TEST_it2_{uuid.uuid4().hex[:6]}@example.com",
+            "telefono": "5512345678",
+            "direccion": "Av TEST 1",
+            "pais": "Mexico",
+            "codigo_postal": "11000",
+            "moneda": "MXN",
+            "items": [{
+                "variante_id": var["id"], "producto_id": prod["id"],
+                "nombre": prod["nombre"], "sku": var["sku"], "color": var["color"],
+                "tipo_silueta": var["tipo_silueta"], "imagen_url": var["imagen_url"],
+                "cantidad": 1, "precio_unitario": prod["precio_base_mxn"],
+            }],
+        }
+        r = client.post(f"{API}/checkout", json=body)
+        assert r.status_code == 200, r.text
+        d = r.json()
+        # New field added in iter 2
+        assert d.get("mocked") is True, f"Expected mocked=True without MP_ACCESS_TOKEN, got {d.get('mocked')}"
+        assert "MOCK" in d.get("init_point", "") or "preference-id=MOCK" in d.get("init_point", "")
+        assert d.get("preference_id", "").startswith("MP-MOCK-")
+
+    def test_quote_usa_falls_back_to_mock_without_skydropx(self, client):
+        # Without SKYDROPX_API_KEY, expect mock DHL/FedEx/UPS, fixed price 24.99 USD
+        r = client.post(f"{API}/shipping/quote", json={
+            "pais": "USA", "codigo_postal": "10001", "moneda": "USD", "subtotal": 30})
+        assert r.status_code == 200
+        d = r.json()
+        assert d["tipo_logistica"] == "internacional"
+        assert d["paqueteria"] in ["DHL", "FedEx", "UPS"]
+        assert d["costo_envio"] == 24.99
+        assert d["eta_dias"] == "7-12 días hábiles"
+
+    def test_quote_mexico_uses_mercado_envios(self, client):
+        r = client.post(f"{API}/shipping/quote", json={
+            "pais": "Mexico", "codigo_postal": "11000", "moneda": "MXN", "subtotal": 500})
+        assert r.status_code == 200
+        d = r.json()
+        assert d["tipo_logistica"] == "mercado_envios"
+        assert d["paqueteria"] == "Mercado Envíos"
+        assert d["costo_envio"] == 149.0
+
+    def test_simulate_payment_creates_notification_and_does_not_crash(self, client, admin_token):
+        # Full flow: checkout -> simulate-payment -> notification visible to admin
+        prod = client.get(f"{API}/products").json()[1]
+        var = prod["variantes"][0]
+        body = {
+            "nombre_cliente": "TEST Notif",
+            "correo": f"TEST_notif_{uuid.uuid4().hex[:6]}@example.com",
+            "telefono": "5599999999",
+            "direccion": "Calle Notif 99",
+            "pais": "Mexico",
+            "codigo_postal": "11000",
+            "moneda": "MXN",
+            "items": [{
+                "variante_id": var["id"], "producto_id": prod["id"],
+                "nombre": prod["nombre"], "sku": var["sku"], "color": var["color"],
+                "tipo_silueta": var["tipo_silueta"], "imagen_url": var["imagen_url"],
+                "cantidad": 1, "precio_unitario": prod["precio_base_mxn"],
+            }],
+        }
+        r = client.post(f"{API}/checkout", json=body)
+        assert r.status_code == 200, r.text
+        ref = r.json()["reference_number"]
+        initial_stock = var["stock"]
+
+        # simulate-payment must NOT crash even with missing Resend/Twilio creds
+        r2 = client.post(f"{API}/checkout/{ref}/simulate-payment", json={})
+        assert r2.status_code == 200
+        assert r2.json()["status"] == "approved"
+
+        # Stock decremented
+        prod2 = next(p for p in client.get(f"{API}/products").json() if p["id"] == prod["id"])
+        var2 = next(v for v in prod2["variantes"] if v["id"] == var["id"])
+        assert var2["stock"] == initial_stock - 1
+
+        # Notification appears in admin endpoint
+        h = {"Authorization": f"Bearer {admin_token}"}
+        r3 = requests.get(f"{API}/admin/notifications", headers=h)
+        assert r3.status_code == 200
+        notifs = r3.json()
+        matching = [n for n in notifs if n.get("reference_number") == ref]
+        assert len(matching) >= 1, f"No notification found for ref {ref}"
+        n = matching[0]
+        assert n["type"] == "new_order"
+        assert "_id" not in n
+        assert n["read"] is False
+
+
+# --------- Iteration 2: Direct unit-style checks on services (no creds → mocked) ---------
+class TestIteration2Services:
+    """Directly invoke services to ensure they return {'status':'mocked'} without exceptions."""
+
+    def test_send_admin_email_mocked(self):
+        import asyncio
+        import sys
+        sys.path.insert(0, "/app/backend")
+        from services.notifications import send_admin_email
+        res = asyncio.run(send_admin_email(subject="TEST", html="<p>x</p>"))
+        assert res["status"] == "mocked"
+
+    def test_send_admin_whatsapp_mocked(self):
+        import asyncio
+        import sys
+        sys.path.insert(0, "/app/backend")
+        from services.notifications import send_admin_whatsapp
+        res = asyncio.run(send_admin_whatsapp(message="TEST msg"))
+        assert res["status"] == "mocked"
+
+    def test_payments_create_preference_mocked(self):
+        import asyncio
+        import sys
+        sys.path.insert(0, "/app/backend")
+        from services.payments import create_preference
+        order = {
+            "reference_number": "NMC-TEST1234",
+            "moneda": "MXN", "nombre_cliente": "T", "correo": "t@t.com",
+            "telefono": "1", "direccion": "x", "codigo_postal": "1",
+            "costo_envio": 0, "paqueteria": "X",
+            "items": [{"nombre": "x", "color": "x", "tipo_silueta": "Trucker",
+                       "cantidad": 1, "precio_unitario": 100}],
+        }
+        res = asyncio.run(create_preference(order, "http://b", "http://f"))
+        assert res["mocked"] is True
+        assert res["preference_id"].startswith("MP-MOCK-")
+        assert "MOCK-NMC-TEST1234" in res["init_point"]
