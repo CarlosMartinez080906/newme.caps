@@ -12,12 +12,13 @@ const LIFESTYLE = "https://images.pexels.com/photos/18097719/pexels-photo-180977
 export default function Home() {
   const [bestSellers, setBestSellers] = useState([]);
   const [allProducts, setAllProducts] = useState([]);
-  useReveal();
 
   useEffect(() => {
     api.get('/products?best_seller=true').then((r) => setBestSellers(r.data));
     api.get('/products').then((r) => setAllProducts(r.data));
   }, []);
+
+  useReveal([bestSellers.length, allProducts.length]);
 
   return (
     <div data-testid="home-page">

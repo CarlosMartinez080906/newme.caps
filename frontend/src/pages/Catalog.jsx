@@ -11,11 +11,12 @@ export default function Catalog() {
   const [search, setSearch] = useState('');
   const [silueta, setSilueta] = useState('');
   const [color, setColor] = useState('');
-  useReveal();
 
   useEffect(() => {
     api.get('/products').then((r) => setProducts(r.data));
   }, []);
+
+  useReveal([products.length]);
 
   const colors = useMemo(() => {
     const s = new Set();
