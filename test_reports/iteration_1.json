@@ -1,0 +1,38 @@
+{
+  "summary": "Comprehensive backend testing for Newme Caps API. 31/31 pytest tests passed covering auth (register/login/social/me), products (list/filter/slug/CRUD), shipping quote (MX/USA + free threshold), full checkout flow (stock+price validation, order creation, mock MP init_point), webhook/simulate-payment (marks paid, decrements stock, creates notification), public tracking (stepper, email validation), and admin endpoints (orders/stats/notifications/products CRUD with 401/403 guard).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/shipping/quote (USA)", "issue": "Carrier is randomly selected per quote (DHL/FedEx/UPS). For a given order, the carrier could change between quote and checkout call (both call quote separately) which may confuse customer. Consider persisting paqueteria with cart/quote."},
+      {"endpoint": "/api/products (filter)", "issue": "When both silueta and color filters are passed, the code checks each independently in a 'continue' chain so a variant matching silueta but a different color would still be skipped (good), but a product with separate variants — one matching silueta and another matching color — is incorrectly accepted. Acceptable for current MVP but worth noting."},
+      {"endpoint": "/api/rastreo/{ref}", "issue": "Email comparison: stores correo with original case in DB but compares lowercased. If user signed up with uppercase, exact match query may not work — fallback handles it but cleaner would be to lowercase on insert."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py is 622 lines — borderline. Recommend splitting into routers/ (auth, products, checkout, admin, shipping) for maintainability before adding more endpoints.",
+    "@app.on_event is deprecated in FastAPI; consider migrating to lifespan context manager.",
+    "Checkout calls shipping_quote() function locally instead of HTTP, which is fine, but USA path returns random carrier — checkout stores it in the order, so OK.",
+    "JWT exp not validated explicitly in code but jwt.decode handles it; good.",
+    "Webhook /api/webhooks/pago has no auth or HMAC validation (acceptable since MOCKED, but documented).",
+    "All MongoDB _id properly excluded via projection.",
+    "Pydantic validates inputs with EmailStr/Literal — good.",
+    "Free shipping logic for USA uses threshold*2 then 50% off (not actual free) — intentional but a bit confusing; document or rename variable."
+  ],
+  "updated_files": [
+    "/app/backend/tests/backend_test.py",
+    "/app/backend/tests/__init__.py"
+  ],
+  "success_rate": {"backend": "100%", "frontend": "not tested (skip frontend)"},
+  "test_credentials": "admin@newmecaps.com / admin123 (seeded). Regular users created on-the-fly with TEST_ prefix.",
+  "seed_data_creation": "Seed data auto-inserted by backend startup (6 products). Tests create TEST_ prefixed users/products/orders.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "All 31 backend tests pass via pytest at /app/backend/tests/backend_test.py. Mercado Pago, shipping carriers (Envia/Skydropx) and Twilio notifications are MOCKED — init_point is a fake URL, tracking_number generated with prefix (ME/DHL/FX/1Z). Use /api/checkout/{ref}/simulate-payment to trigger mock webhook for paid flow. Admin auth: email must == ADMIN_EMAIL env var. Reference numbers prefix: NMC-XXXXXXXX.",
+  "rca of the issue": "N/A — no failures."
+}
